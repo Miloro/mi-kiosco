@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block titulo %}Backup{% endblock %}
+
+{% block contenido %}
+<h1>Backup</h1>
+
+{% if ok %}<div class="aviso ok">✓ {{ ok }}</div>{% endif %}
+{% if error %}<div class="aviso error">{{ error }}</div>{% endif %}
+
+<p style="color:var(--gris); margin-top:-8px">
+  Ahora el sistema tiene <strong>{{ actual.productos }}</strong> producto{{ "s" if actual.productos != 1 }}
+  y <strong>{{ actual.ventas }}</strong> venta{{ "s" if actual.ventas != 1 }}.
+</p>
+
+<div class="backup-grid">
+  <div class="tarjeta">
+    <h2>💾 Guardar backup</h2>
+    <p>Guarda una copia de <strong>todo</strong>: productos, stock, lotes y ventas.
+       Se descarga como archivo (queda en la carpeta <em>Descargas</em>): copialo al pendrive para tenerlo a salvo.</p>
+    <a class="boton boton-verde" href="{{ url_for('backup_guardar') }}">💾 Guardar backup ahora</a>
+  </div>
+
+  <div class="tarjeta">
+    <h2>📂 Cargar backup</h2>
+    <p>Vuelve el sistema al estado del backup que elijas. <strong>Lo que hay ahora se reemplaza</strong>,
+       pero antes se guarda solo una copia en la lista de abajo, así se puede deshacer.</p>
+    <form method="post" action="{{ url_for('backup_cargar') }}" enctype="multipart/form-data"
+          onsubmit="return confirmarCarga(this)">
+      <input type="file" name="archivo" accept=".db" required>
+      <button type="submit" class="boton-rojo" style="margin-top:10px">📂 Cargar este backup</button>
+    </form>
+  </div>
+</div>
+
+<div class="tarjeta">
+  <h2>Backups guardados en esta PC</h2>
+  <p class="carrito-item-codigo">Carpeta: {{ carpeta }}</p>
+  {% if backups %}
+  <table>
+    <thead><tr><th>Fecha</th><th>Tipo</th><th class="num">Tamaño</th><th></th></tr></thead>
+    <tbody>
+      {% for b in backups %}
+      <tr>
+        <td>{{ b.fecha.strftime("%d/%m/%Y %H:%M") }}</td>
+        <td>{% if b.automatico %}<span class="medio-badge" style="margin-left:0">Automático (antes de cargar otro)</span>
+            {% else %}<span class="medio-badge efectivo" style="margin-left:0">Guardado a mano</span>{% endif %}</td>
+        <td class="num">{{ "%.0f"|format(b.kb) }} KB</td>
+        <td class="num" style="white-space:nowrap">
+          <a class="boton boton-gris boton-chico" href="{{ url_for('backup_descargar', nombre=b.nombre) }}">Descargar</a>
+          <form method="post" action="{{ url_for('backup_restaurar', nombre=b.nombre) }}" style="display:inline"
+                onsubmit="return confirm('¿Volver al backup del {{ b.fecha.strftime("%d/%m/%Y %H:%M") }}?\n\nLo que hay ahora se reemplaza (antes se guarda una copia automática).')">
+            <button type="submit" class="boton-rojo boton-chico">Volver a este</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="vacio">Todavía no hay backups guardados.</div>
+  {% endif %}
+</div>
+
+<script>
+function confirmarCarga(form) {
+  const f = form.archivo.files[0];
+  if (!f) return false;
+  return confirm("¿Cargar el backup \"" + f.name + "\"?\n\nLo que hay ahora en el sistema se reemplaza " +
+                 "(antes se guarda una copia automática por las dudas).");
+}
+</script>
+{% endblock %}

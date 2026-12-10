@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% set seccion = "historial" %}
+{% block titulo %}Historial{% endblock %}
+
+{% macro cantidad(tipo, c) -%}
+  {%- if tipo == "pesable" -%}
+    {%- if c >= 1000 %}{{ ("%g"|format((c / 1000)|round(3))).replace(".", ",") }} kg{% else %}{{ ("%g"|format(c)).replace(".", ",") }} g{% endif -%}
+  {%- else -%}{{ ("%g"|format(c)).replace(".", ",") }}{%- endif -%}
+{%- endmacro %}
+
+{% block contenido %}
+<h1>Historial de ventas</h1>
+
+<form class="tarjeta filtro-fechas no-imprimir" method="get" action="{{ url_for('historial') }}">
+  <div>
+    <label for="desde">Desde</label>
+    <input type="text" id="desde" name="desde" value="{{ desde|fecha_ar }}" class="campo-fecha" placeholder="dd/mm/aaaa" inputmode="numeric" maxlength="10" autocomplete="off">
+  </div>
+  <div>
+    <label for="hasta">Hasta</label>
+    <input type="text" id="hasta" name="hasta" value="{{ hasta|fecha_ar }}" class="campo-fecha" placeholder="dd/mm/aaaa" inputmode="numeric" maxlength="10" autocomplete="off">
+  </div>
+  <div class="filtro-botones">
+    <button type="submit">Filtrar</button>
+    <button type="submit" name="resumen" value="1" class="boton-verde">📊 Armar resumen</button>
+    {% if filtrado %}<a class="boton boton-gris" href="{{ url_for('historial') }}">Quitar filtro</a>{% endif %}
+  </div>
+  <div class="filtro-rapido">
+    Rápido:
+    <a href="{{ url_for('historial', desde=hoy, hasta=hoy) }}">Hoy</a> ·
+    <a href="{{ url_for('historial', desde=inicio_mes, hasta=hoy) }}">Este mes</a> ·
+    <a href="{{ url_for('historial', desde=hoy, hasta=hoy, resumen=1) }}">Resumen de hoy</a> ·
+    <a href="{{ url_for('historial', desde=inicio_mes, hasta=hoy, resumen=1) }}">Resumen del mes</a>
+  </div>
+</form>
+
+{% if resumen %}
+<div class="tarjeta resumen-ventas">
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap">
+    <h2 style="margin:0">
+      Resumen
+      {%- if desde and hasta and desde == hasta %} del {{ desde|fecha_ar }}
+      {%- else %} {% if desde %}del {{ desde|fecha_ar }}{% else %}desde el principio{% endif %}
+        {% if hasta %}al {{ hasta|fecha_ar }}{% else %}hasta hoy{% endif %}{% endif %}
+    </h2>
+    <button type="button" class="boton-gris boton-chico no-imprimir" onclick="window.print()">🖨️ Imprimir</button>
+  </div>
+
+  {% if resumen.cantidad %}
+  <div class="kpis">
+    <div class="kpi kpi-destacado"><div class="kpi-label">Total vendido</div><div class="kpi-valor">{{ resumen.total|plata }}</div></div>
+    <div class="kpi"><div class="kpi-label">Ventas</div><div class="kpi-valor">{{ resumen.cantidad }}</div></div>
+    <div class="kpi"><div class="kpi-label">Promedio por venta</div><div class="kpi-valor">{{ resumen.promedio|plata }}</div></div>
+    <div class="kpi"><div class="kpi-label">Venta más grande</div><div class="kpi-valor">{{ resumen.maxima|plata }}</div></div>
+  </div>
+
+  <h3>Por medio de pago</h3>
+  <table>
+    <thead><tr><th>Medio</th><th class="num">Ventas</th><th class="num">Total</th></tr></thead>
+    <tbody>
+      {% for m in resumen.por_medio %}
+      <tr><td><span class="medio-badge {{ m["medio_pago"] }}" style="margin-left:0">{{ m["medio_pago"]|medio_pago }}</span></td>
+          <td class="num">{{ m["cantidad"] }}</td><td class="num">{{ m["total"]|plata }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if resumen.por_dia|length > 1 %}
+  <h3>Por día</h3>
+  <table>
+    <thead><tr><th>Día</th><th class="num">Ventas</th><th class="num">Total</th></tr></thead>
+    <tbody>
+      {% for d in resumen.por_dia %}
+      <tr><td>{{ d["dia"]|fecha_ar }}</td><td class="num">{{ d["cantidad"] }}</td><td class="num">{{ d["total"]|plata }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <h3>Productos vendidos</h3>
+  <table>
+    <thead><tr><th>Producto</th><th>Código</th><th class="num">Cantidad</th><th class="num">Total</th></tr></thead>
+    <tbody>
+      {% for p in resumen.productos %}
+      <tr>
+        <td>{{ p["nombre"] }}</td>
+        <td>{{ p["codigo"] }}</td>
+        <td class="num">{{ cantidad(p["tipo"], p["cantidad"]) }}</td>
+        <td class="num">{{ p["total"]|plata }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="vacio">No hay ventas en esas fechas.</div>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="listado-ventas">
+{% if filtrado %}
+  <p class="no-imprimir" style="color:var(--gris)">{{ ventas|length }} venta{{ "s" if ventas|length != 1 }} en el período elegido.</p>
+{% endif %}
+{% if ventas %}
+  {% for v in ventas %}
+  <div class="tarjeta">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px">
+      <div>
+        <strong>Venta #{{ v["id"] }}</strong>
+        <span style="color:var(--gris); margin-left:10px">{{ v["fecha"]|fecha_ar }}</span>
+        <span class="medio-badge {{ v["medio_pago"] }}">{{ v["medio_pago"]|medio_pago }}</span>
+      </div>
+      <div style="font-size:20px; font-weight:800; color:var(--verde-oscuro)">{{ v["total"]|plata }}</div>
+    </div>
+    <table>
+      <thead>
+        <tr><th>Producto</th><th>Código</th><th class="num">Precio</th><th class="num">Cant.</th><th class="num">Subtotal</th></tr>
+      </thead>
+      <tbody>
+        {% for it in items_por_venta[v["id"]] %}
+        <tr>
+          <td>{{ it["nombre"] }}</td>
+          <td>{{ it["codigo"] }}</td>
+          <td class="num">
+            {{ it["precio"]|plata }}{% if it["tipo"] == "pesable" %} <span class="carrito-item-codigo">/ {{ (it["unidad_gramos"]|int) }} g</span>{% endif %}
+          </td>
+          <td class="num">{{ cantidad(it["tipo"], it["cantidad"]) }}</td>
+          <td class="num">{{ it["subtotal"]|plata }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endfor %}
+{% elif filtrado %}
+  <div class="tarjeta"><div class="vacio">No hay ventas en esas fechas.</div></div>
+{% else %}
+  <div class="tarjeta"><div class="vacio">Todavía no hay ventas registradas.</div></div>
+{% endif %}
+</div>
+<script>
+// Fechas dd/mm/aaaa: pone las barras solas mientras se escribe (06122026 -> 06/12/2026)
+document.querySelectorAll(".campo-fecha").forEach((el) => {
+  el.addEventListener("input", (e) => {
+    if (e.inputType && e.inputType.startsWith("delete")) return;
+    const d = el.value.replace(/\D/g, "").slice(0, 8);
+    el.value = d.length > 4 ? d.slice(0, 2) + "/" + d.slice(2, 4) + "/" + d.slice(4)
+             : d.length > 2 ? d.slice(0, 2) + "/" + d.slice(2) : d;
+  });
+});
+</script>
+{% endblock %}

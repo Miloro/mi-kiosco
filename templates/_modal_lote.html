@@ -1,0 +1,43 @@
+<!-- Modal para editar un lote (usado en Productos y en Lotes) -->
+<div id="modal-lote" class="modal-fondo" style="display:none">
+  <div class="tarjeta" style="width:420px; max-width:92vw;">
+    <strong>Editar lote — <span id="ml-producto"></span></strong>
+    <form method="post" id="form-lote" style="margin-top:14px">
+      <input type="hidden" name="volver" value="{{ volver_lote }}">
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px">
+        <div><label>N° de lote</label><input type="text" name="codigo_lote" id="ml-lote" autocomplete="off"></div>
+        <div><label>Vencimiento</label><input type="date" name="vencimiento" id="ml-venc"></div>
+      </div>
+      <div style="height:10px"></div>
+      <label id="ml-label-cant">Cantidad ingresada</label>
+      <input type="number" name="cantidad" id="ml-cantidad" step="0.001" min="0">
+      <label style="display:flex; gap:8px; align-items:center; margin-top:10px; font-weight:normal">
+        <input type="checkbox" name="ajustar_stock" value="1" checked style="width:auto">
+        Si cambio la cantidad, corregir también el stock del producto
+      </label>
+      <div style="margin-top:16px; display:flex; gap:8px; justify-content:flex-end">
+        <button type="button" class="boton-gris" onclick="cerrarModalLote()">Cancelar</button>
+        <button type="submit" class="boton-verde">Guardar cambios</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+document.querySelectorAll(".btn-editar-lote").forEach((b) => {
+  b.addEventListener("click", () => {
+    const d = b.dataset;
+    document.getElementById("form-lote").action = "/lotes/" + d.id + "/editar";
+    document.getElementById("ml-producto").textContent = d.producto;
+    document.getElementById("ml-lote").value = d.lote;
+    document.getElementById("ml-venc").value = d.venc;
+    document.getElementById("ml-cantidad").value = d.cantidad;
+    document.getElementById("ml-label-cant").textContent =
+      d.tipo === "pesable" ? "Cantidad ingresada (en gramos)" : "Cantidad ingresada (unidades)";
+    document.getElementById("modal-lote").style.display = "flex";
+  });
+});
+function cerrarModalLote() { document.getElementById("modal-lote").style.display = "none"; }
+document.getElementById("modal-lote").addEventListener("click", (e) => {
+  if (e.target.id === "modal-lote") cerrarModalLote();
+});
+</script>

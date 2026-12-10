@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Caja{% endblock %} - Sistema de Venta</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script>
+  // Tema claro/oscuro: se aplica antes de dibujar para que no "parpadee"
+  (function () {
+    let t = null;
+    try { t = localStorage.getItem("micaja-tema"); } catch (e) {}
+    if (t === "oscuro") document.documentElement.dataset.tema = "oscuro";
+  })();
+  function cambiarTema() {
+    const oscuro = document.documentElement.dataset.tema !== "oscuro";
+    if (oscuro) document.documentElement.dataset.tema = "oscuro";
+    else delete document.documentElement.dataset.tema;
+    try { localStorage.setItem("micaja-tema", oscuro ? "oscuro" : "claro"); } catch (e) {}
+    pintarBotonTema();
+  }
+  function pintarBotonTema() {
+    const b = document.getElementById("boton-tema");
+    if (!b) return;
+    const oscuro = document.documentElement.dataset.tema === "oscuro";
+    b.textContent = oscuro ? "☀️" : "🌙";
+    b.title = oscuro ? "Pasar a modo claro" : "Pasar a modo oscuro";
+  }
+  </script>
+  <script>
+  // ---- Mandar a la consola de Mi Caja (ventana negra) lo que pasa en el navegador ----
+  function logConsola(nivel, mensaje) {
+    try {
+      fetch("/api/log", {
+        method: "POST", keepalive: true,
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({nivel: nivel, mensaje: String(mensaje), pagina: location.pathname}),
+      }).catch(() => {});
+    } catch (e) {}
+  }
+  window.addEventListener("error", (e) => {
+    logConsola("error", "Error JavaScript: " + e.message + " (" + (e.filename || "").split("/").pop() + " línea " + e.lineno + ")");
+  });
+  window.addEventListener("unhandledrejection", (e) => {
+    logConsola("error", "Error JavaScript (promesa): " + (e.reason && e.reason.stack || e.reason));
+  });
+
+  // ---- Detector del escáner ----
+  // El lector "tipea" muy rápido (pocos ms entre teclas) y al final manda Enter.
+  // Anotamos cada lectura: qué llegó, en qué campo, y si faltó el Enter.
+  (function () {
+    const PAUSA_MAX = 60;  // ms entre teclas; una persona tarda bastante más
+    const MODIFICADORES = ["Shift", "Control", "Alt", "AltGraph", "CapsLock", "Meta"];
+    let teclas = [], inicio = 0, ultima = 0, timer = null;
+    function campoActual() {
+      const el = document.activeElement;
+      if (!el || el === document.body) return "NINGUNO";
+      return el.tagName.toLowerCase() + (el.id ? "#" + el.id : el.name ? "[" + el.name + "]" : "");
+    }
+    document.addEventListener("keydown", (e) => {
+      if (MODIFICADORES.includes(e.key)) return;
+      const ahora = performance.now();
+      if (ahora - ultima > PAUSA_MAX) { teclas = []; inicio = ahora; }
+      ultima = ahora;
+      clearTimeout(timer);
+      if (e.key === "Enter") {
+        if (teclas.length >= 3) {
+          const campo = campoActual();
+          logConsola("info", "ESCÁNER leyó \"" + teclas.join("") + "\" (" + teclas.length +
+            " caracteres en " + Math.round(ahora - inicio) + " ms) → campo: " + campo);
+          if (campo === "NINGUNO")
+            logConsola("warn", "ESCÁNER: el cursor no estaba en ningún casillero, la lectura se perdió. Hacé clic en el casillero del código.");
+        }
+        teclas = [];
+        return;
+      }
+      teclas.push(e.key.length === 1 ? e.key : "[" + e.key + "]");
+      timer = setTimeout(() => {
+        if (teclas.length >= 3)
+          logConsola("warn", "ESCÁNER leyó \"" + teclas.join("") + "\" pero SIN Enter al final → el sistema no lo procesa. " +
+            "Hay que configurar el lector para que mande Enter (sufijo CR). Campo: " + campoActual());
+        teclas = [];
+      }, 400);
+    }, true);
+  })();
+  </script>
+</head>
+<body>
+  <header>
+    <span class="marca">🛒 Mi Caja</span>
+    <nav>
+      <a href="{{ url_for('venta') }}" class="{{ 'activo' if seccion == 'venta' }}">Venta</a>
+      <a href="{{ url_for('productos') }}" class="{{ 'activo' if seccion == 'productos' }}">Productos</a>
+      <a href="{{ url_for('lotes') }}" class="{{ 'activo' if seccion == 'lotes' }}">Lotes</a>
+      <a href="{{ url_for('historial') }}" class="{{ 'activo' if seccion == 'historial' }}">Historial</a>
+      <details class="menu-otros" id="menu-otros">
+        <summary class="{{ 'activo' if seccion in ('codigos', 'eoq', 'backup') }}">Otros ▾</summary>
+        <div class="menu-otros-lista">
+          <a href="{{ url_for('codigos') }}" class="{{ 'activo' if seccion == 'codigos' }}">Códigos</a>
+          <a href="{{ url_for('eoq') }}" class="{{ 'activo' if seccion == 'eoq' }}">Lote óptimo</a>
+          <a href="{{ url_for('backup') }}" class="{{ 'activo' if seccion == 'backup' }}">Backup</a>
+        </div>
+      </details>
+    </nav>
+    <button type="button" id="boton-tema" class="boton-tema" onclick="cambiarTema()" title="Pasar a modo oscuro">🌙</button>
+    <script>pintarBotonTema();</script>
+  </header>
+  <main>
+    {% block contenido %}{% endblock %}
+  </main>
+  <script>
+  // Cerrar el menú "Otros" al hacer clic afuera o con Esc
+  document.addEventListener("click", (e) => {
+    const m = document.getElementById("menu-otros");
+    if (m.open && !m.contains(e.target)) m.open = false;
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") document.getElementById("menu-otros").open = false;
+  });
+  </script>
+</body>
+</html>
