@@ -165,6 +165,9 @@ def init_db():
             fecha_ingreso TEXT,
             FOREIGN KEY (producto_id) REFERENCES productos(id) ON DELETE CASCADE
         );
+
+        -- Sin este indice el Historial tarda muchisimo cuando hay miles de ventas
+        CREATE INDEX IF NOT EXISTS idx_venta_items_venta ON venta_items(venta_id);
         """
     )
 
@@ -419,7 +422,7 @@ def plata(n):
     return "$" + (txt[:-3] if txt.endswith(",00") else txt)
 
 
-MEDIOS_PAGO = {"efectivo": "Efectivo", "tarjeta": "Tarjeta"}
+MEDIOS_PAGO = {"efectivo": "Efectivo", "tarjeta": "Tarjeta", "qr": "QR", "transferencia": "Transferencia"}
 
 
 @app.template_filter("medio_pago")
@@ -578,7 +581,7 @@ def api_cerrar_venta():
         return jsonify({"ok": False, "error": "La venta esta vacia"}), 400
     medio_pago = (datos.get("medio_pago") or "").strip()
     if medio_pago not in MEDIOS_PAGO:
-        return jsonify({"ok": False, "error": "Elegi si se paga en efectivo o con tarjeta"}), 400
+        return jsonify({"ok": False, "error": "Elegi como se paga"}), 400
 
     total = 0.0
     detalle = []
@@ -933,11 +936,34 @@ def _instalar_y_arrancar():
     return codigo
 
 
+def _evitar_congelamiento():
+    """En Windows, un clic en la ventana negra entra en modo seleccion y congela
+    el programa hasta apretar Esc. Se desactiva esa "edicion rapida"."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetStdHandle.restype = wintypes.HANDLE
+        k32.GetConsoleMode.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        k32.SetConsoleMode.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        entrada = k32.GetStdHandle(-10)  # STD_INPUT_HANDLE
+        modo = wintypes.DWORD()
+        # 0x40 = ENABLE_QUICK_EDIT_MODE, 0x80 = ENABLE_EXTENDED_FLAGS
+        if not (k32.GetConsoleMode(entrada, ctypes.byref(modo))
+                and k32.SetConsoleMode(entrada, (modo.value & ~0x40) | 0x80)):
+            raise ctypes.WinError(ctypes.get_last_error())
+    except Exception as e:
+        log.warning("No se pudo evitar que la ventana se congele al hacerle clic: %s", e)
+
+
 def _abrir_navegador():
     webbrowser.open("http://localhost:5000")
 
 
 if __name__ == "__main__":
+    _evitar_congelamiento()
     log.info("Base de datos: %s", DB_PATH)
     try:
         # Se descargo una actualizacion y cerraron sin tocar "Reiniciar ahora".

@@ -72,6 +72,8 @@
       <div class="medio-pago-botones">
         <button type="button" data-medio="efectivo" onclick="elegirMedio('efectivo')">💵 Efectivo</button>
         <button type="button" data-medio="tarjeta" onclick="elegirMedio('tarjeta')">💳 Tarjeta</button>
+        <button type="button" data-medio="qr" onclick="elegirMedio('qr')">📱 QR</button>
+        <button type="button" data-medio="transferencia" onclick="elegirMedio('transferencia')">🏦 Transferencia</button>
       </div>
     </div>
     <button class="boton-verde" id="btn-cerrar" onclick="cerrarVenta()">✓ Cerrar venta</button>
@@ -101,7 +103,8 @@
 <script>
 let carrito = [];  // {codigo, nombre, tipo, precio, unidad_gramos, cantidad, stock}
 let pesoProd = null;
-let medioPago = "";  // "efectivo" | "tarjeta": se elige en cada venta
+let medioPago = "";  // clave de TEXTO_MEDIO: se elige en cada venta
+const TEXTO_MEDIO = {efectivo: "en efectivo", tarjeta: "con tarjeta", qr: "con QR", transferencia: "por transferencia"};
 const $ = (id) => document.getElementById(id);
 
 function moneda(n) {
@@ -312,7 +315,7 @@ function elegirMedio(medio) {
 async function cerrarVenta() {
   if (carrito.length === 0) { mostrarAviso("La venta está vacía.", "error"); return; }
   if (!medioPago) {
-    mostrarAviso("Elegí si paga en efectivo o con tarjeta.", "error");
+    mostrarAviso("Elegí cómo paga.", "error");
     const mp = $("medio-pago");
     mp.classList.remove("falta"); void mp.offsetWidth; mp.classList.add("falta");
     return;
@@ -327,8 +330,8 @@ async function cerrarVenta() {
     });
     const res = await r.json();
     if (res.ok) {
-      mostrarAviso("✓ Venta cerrada: " + moneda(res.total) + " en " +
-                   (medioPago === "tarjeta" ? "tarjeta" : "efectivo") + ". Stock actualizado.", "ok");
+      mostrarAviso("✓ Venta cerrada: " + moneda(res.total) + " " +
+                   TEXTO_MEDIO[medioPago] + ". Stock actualizado.", "ok");
       carrito = [];
       elegirMedio("");
       render();
