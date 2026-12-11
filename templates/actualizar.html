@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block titulo %}Actualizar{% endblock %}
+
+{% block contenido %}
+<h1>Actualizar</h1>
+
+<div id="aviso" class="aviso"></div>
+
+<div class="tarjeta">
+  <p>Versión instalada: <strong>{{ version }}</strong></p>
+  <div id="paso-buscar">
+    <p>Busca en internet si hay una versión más nueva y la descarga. Tus productos y ventas no se tocan.</p>
+    <button type="button" class="boton-verde" id="btn-buscar" onclick="buscar()">🔄 Buscar actualización</button>
+  </div>
+  <div id="paso-reiniciar" style="display:none">
+    <p>La versión <strong id="nueva"></strong> ya está descargada. Para terminar hay que reiniciar el sistema.
+       <strong>Si tenés una venta sin cerrar en otra pestaña, cerrala antes.</strong></p>
+    <button type="button" class="boton-verde" id="btn-reiniciar" onclick="reiniciar()">Reiniciar ahora</button>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const ARRANQUE = {{ arranque|tojson }};
+const VERSION = {{ version|tojson }};
+
+function avisar(texto, tipo) {
+  $("aviso").textContent = texto;
+  $("aviso").className = "aviso " + tipo;
+}
+function pedirReinicio(version) {
+  $("nueva").textContent = version;
+  $("paso-buscar").style.display = "none";
+  $("paso-reiniciar").style.display = "";
+}
+async function pedir(url) {
+  const r = await fetch(url, {method: "POST", headers: {"X-MiCaja": "actualizar"}});
+  const res = await r.json();
+  if (!res.ok) throw new Error(res.error || "No se pudo actualizar.");
+  return res;
+}
+
+async function buscar() {
+  const btn = $("btn-buscar");
+  btn.disabled = true;
+  btn.textContent = "Buscando...";
+  try {
+    const res = await pedir("/api/actualizar/buscar");
+    if (res.nueva) {
+      avisar("Se descargó la versión " + res.nueva + ".", "ok");
+      pedirReinicio(res.nueva);
+    } else {
+      avisar("✓ Ya tenés la última versión.", "ok");
+    }
+  } catch (e) {
+    avisar(e.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "🔄 Buscar actualización";
+  }
+}
+
+async function reiniciar() {
+  $("btn-reiniciar").disabled = true;
+  try {
+    await pedir("/api/actualizar/reiniciar");
+  } catch (e) {
+    avisar(e.message, "error");
+    $("btn-reiniciar").disabled = false;
+    return;
+  }
+  avisar("Reiniciando... esperá unos segundos.", "ok");
+  // Esperar a que conteste el programa nuevo
+  for (let i = 0; i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    try {
+      const e = await (await fetch("/api/actualizar/estado")).json();
+      if (e.arranque !== ARRANQUE) {
+        location.href = "/actualizar?antes=" + encodeURIComponent(VERSION);
+        return;
+      }
+    } catch (e) { /* todavia reiniciando */ }
+  }
+  avisar("No volvió a arrancar. Cerrá la ventana negra y abrí el programa de nuevo.", "error");
+}
+
+const antes = new URLSearchParams(location.search).get("antes");
+if (antes) {
+  history.replaceState(null, "", "/actualizar");
+  if (antes !== VERSION) avisar("✓ Listo: se actualizó a la versión " + VERSION + ".", "ok");
+  else avisar("La versión nueva no se pudo instalar. Seguís con la " + VERSION + ".", "error");
+}
+const PENDIENTE = {{ pendiente|tojson }};
+if (PENDIENTE) pedirReinicio(PENDIENTE);
+</script>
+{% endblock %}

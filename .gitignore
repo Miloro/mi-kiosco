@@ -30,3 +30,6 @@ dist/
 
 # Backups del sistema (datos del negocio)
 backups/
+
+# --- Actualizaciones descargadas ---
+.actualizacion/

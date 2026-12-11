@@ -42,7 +42,7 @@
       {% for b in backups %}
       <tr>
         <td>{{ b.fecha.strftime("%d/%m/%Y %H:%M") }}</td>
-        <td>{% if b.automatico %}<span class="medio-badge" style="margin-left:0">Automático (antes de cargar otro)</span>
+        <td>{% if b.automatico %}<span class="medio-badge" style="margin-left:0">Automático</span>
             {% else %}<span class="medio-badge efectivo" style="margin-left:0">Guardado a mano</span>{% endif %}</td>
         <td class="num">{{ "%.0f"|format(b.kb) }} KB</td>
         <td class="num" style="white-space:nowrap">

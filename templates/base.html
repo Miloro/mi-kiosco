@@ -94,11 +94,12 @@
       <a href="{{ url_for('lotes') }}" class="{{ 'activo' if seccion == 'lotes' }}">Lotes</a>
       <a href="{{ url_for('historial') }}" class="{{ 'activo' if seccion == 'historial' }}">Historial</a>
       <details class="menu-otros" id="menu-otros">
-        <summary class="{{ 'activo' if seccion in ('codigos', 'eoq', 'backup') }}">Otros ▾</summary>
+        <summary class="{{ 'activo' if seccion in ('codigos', 'eoq', 'backup', 'actualizar') }}">Otros ▾</summary>
         <div class="menu-otros-lista">
           <a href="{{ url_for('codigos') }}" class="{{ 'activo' if seccion == 'codigos' }}">Códigos</a>
           <a href="{{ url_for('eoq') }}" class="{{ 'activo' if seccion == 'eoq' }}">Lote óptimo</a>
           <a href="{{ url_for('backup') }}" class="{{ 'activo' if seccion == 'backup' }}">Backup</a>
+          <a href="{{ url_for('actualizar') }}" class="{{ 'activo' if seccion == 'actualizar' }}">Actualizar</a>
         </div>
       </details>
     </nav>

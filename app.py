@@ -11,13 +11,18 @@ Sistema de venta con lector de codigo de barras.
 import logging
 import os
 import sqlite3
+import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from datetime import date, datetime
 
 from flask import Flask, g, jsonify, redirect, render_template, request, send_file, url_for
 from werkzeug.exceptions import HTTPException
+from werkzeug.serving import make_server
+
+import actualizador
 
 if getattr(sys, "frozen", False):
     # Ejecutable de PyInstaller: plantillas/estilos van empaquetados dentro del
@@ -771,7 +776,7 @@ def _backups_locales():
                 "nombre": n,
                 "fecha": datetime.fromtimestamp(os.path.getmtime(ruta)),
                 "kb": os.path.getsize(ruta) / 1024,
-                "automatico": "antes-de-cargar" in n,
+                "automatico": "antes-de-" in n,
             })
     return sorted(lista, key=lambda b: b["fecha"], reverse=True)
 
@@ -851,12 +856,104 @@ def apagar():
     return "ok"
 
 
+# ---------------------------------------------------------------------------
+# Actualizar: baja la version nueva de GitHub y se instala al reiniciar
+# ---------------------------------------------------------------------------
+ARRANQUE = f"{os.getpid()}-{time.time()}"  # distinto en cada arranque
+_servidor = None
+_reiniciar = threading.Event()
+_candado_actualizar = threading.Lock()
+
+
+def _pedido_propio():
+    """El encabezado impide que otra pagina web llame a estas direcciones."""
+    return request.headers.get("X-MiCaja") == "actualizar"
+
+
+@app.route("/actualizar")
+def actualizar():
+    return render_template("actualizar.html", seccion="actualizar", arranque=ARRANQUE,
+                           version=actualizador.version_actual(),
+                           pendiente=actualizador.version_pendiente())
+
+
+@app.route("/api/actualizar/estado")
+def api_actualizar_estado():
+    return jsonify({"arranque": ARRANQUE})
+
+
+@app.route("/api/actualizar/buscar", methods=["POST"])
+def api_actualizar_buscar():
+    if not _pedido_propio():
+        return "", 403
+    try:
+        with _candado_actualizar:
+            nueva = actualizador.buscar_y_descargar()
+    except actualizador.ErrorActualizacion as e:
+        return jsonify({"ok": False, "error": str(e)}), 502
+    log.info("ACTUALIZAR: %s", f"se descargo la version {nueva}" if nueva else "ya esta al dia")
+    return jsonify({"ok": True, "nueva": nueva})
+
+
+@app.route("/api/actualizar/reiniciar", methods=["POST"])
+def api_actualizar_reiniciar():
+    if not _pedido_propio():
+        return "", 403
+    if not actualizador.version_pendiente() or _servidor is None:
+        return jsonify({"ok": False, "error": "No hay ninguna actualización descargada."}), 409
+    # Frena el servidor; el programa principal instala y vuelve a arrancar
+    _reiniciar.set()
+    threading.Timer(0.5, _servidor.shutdown).start()
+    return jsonify({"ok": True})
+
+
+def _arrancar_de_nuevo():
+    """Arranca el programa en esta misma ventana y espera a que termine."""
+    return subprocess.call([sys.executable] + sys.argv,
+                           env=dict(os.environ, MICAJA_SIN_NAVEGADOR="1"))
+
+
+def _instalar_y_arrancar():
+    """Instala la actualizacion descargada. Si la version nueva no arranca,
+    vuelve a la anterior. Devuelve el codigo de salida del programa."""
+    try:
+        if os.path.exists(DB_PATH):
+            _guardar_backup("antes-de-actualizar")
+        actualizador.aplicar()
+        log.info("ACTUALIZAR: instalada la version %s", actualizador.version_actual())
+    except Exception:
+        log.exception("ACTUALIZAR: no se pudo instalar, sigue la version anterior")
+        return _arrancar_de_nuevo()
+    inicio = time.monotonic()
+    codigo = _arrancar_de_nuevo()
+    if codigo != 0 and time.monotonic() - inicio < 20:
+        log.error("ACTUALIZAR: la version nueva no arranca, se vuelve a la anterior")
+        actualizador.volver_atras()
+        codigo = _arrancar_de_nuevo()
+    return codigo
+
+
 def _abrir_navegador():
     webbrowser.open("http://localhost:5000")
 
 
 if __name__ == "__main__":
     log.info("Base de datos: %s", DB_PATH)
-    init_db()
-    threading.Timer(1.2, _abrir_navegador).start()
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    try:
+        # Se descargo una actualizacion y cerraron sin tocar "Reiniciar ahora".
+        # (Con MICAJA_SIN_NAVEGADOR ya venimos de instalar: no repetir.)
+        if actualizador.version_pendiente() and not os.environ.get("MICAJA_SIN_NAVEGADOR"):
+            threading.Timer(5, _abrir_navegador).start()
+            sys.exit(_instalar_y_arrancar())
+
+        init_db()
+        _servidor = make_server("127.0.0.1", 5000, app, threaded=True)
+        log.info("Mi Caja %s funcionando en http://localhost:5000", actualizador.version_actual())
+        if not os.environ.get("MICAJA_SIN_NAVEGADOR"):
+            threading.Timer(1.2, _abrir_navegador).start()
+        _servidor.serve_forever()
+        # Se llega aca si se pidio reiniciar para actualizar (o con Ctrl+C)
+        _servidor.server_close()
+        sys.exit(_instalar_y_arrancar() if _reiniciar.is_set() else 0)
+    except KeyboardInterrupt:
+        sys.exit(0)

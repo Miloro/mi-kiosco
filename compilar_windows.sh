@@ -34,11 +34,11 @@ printf 'python312.zip\r\n.\r\nLib\\site-packages\r\n..\r\nimport site\r\n' > "$S
 "$CACHE/pip-venv/bin/pip" install -q --disable-pip-version-check \
   --target "$SIS/python/Lib/site-packages" \
   --platform win_amd64 --python-version 3.12 --implementation cp --only-binary=:all: \
-  -r requirements.txt colorama
+  -r requirements.txt colorama certifi
 rm -rf "$SIS/python/Lib/site-packages/bin"
 
 # --- La app ---
-cp -r app.py templates static "$SIS/"
+cp -r ./*.py VERSION requirements.txt templates static "$SIS/"
 find "$OUT" -name __pycache__ -prune -exec rm -rf {} +
 
 # --- Lanzador MiCaja.exe (icono + datos del programa) ---
@@ -62,7 +62,8 @@ Tip: clic derecho en MiCaja.exe > Enviar a > Escritorio (crear acceso directo).
 DATOS: se guardan en datos.db, en esta misma carpeta.
 - Copia de seguridad: en el programa, menu Otros > Backup > "Guardar backup ahora".
   Las copias tambien quedan en la carpeta "backups".
-- Actualizar el programa: reemplaza todo MENOS datos.db y la carpeta backups.
+- Actualizar el programa: menu Otros > Actualizar (necesita internet).
+  A mano: reemplaza todo MENOS datos.db y la carpeta backups.
 """)
 EOF
 
